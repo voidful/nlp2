@@ -47,11 +47,15 @@ from nlp2 import read_files_into_lines, split_lines_by_punc, write_csv, read_csv
 with TemporaryDirectory() as directory:
     source = Path(directory) / "input.txt"
     output = source.with_suffix(".csv")
-    source.write_text("龘同學，Hello。\nMeet me at 3 pm!", encoding="utf-8")
-    sentences = split_lines_by_punc(read_files_into_lines(source), max_len=None)
+    source.write_text("龘同學，Hello。\nMeet me at 3 pm! Walk 3.5 km.", encoding="utf-8")
+    sentences = split_lines_by_punc(read_files_into_lines(source), max_len=None, separators="，。！？")
     write_csv(sentences, output)
-    assert read_csv(output) == [["龘同學"], ["Hello"], ["Meet me at 3 pm"]]
+    assert read_csv(output) == [["龘同學"], ["Hello"], ["Meet me at 3 pm"], ["Walk 3.5 km."]]
 ```
+
+The separator list leaves decimal points, dates like `7/8` and hyphens intact.
+It also keeps English periods. Include `.` if you want to split on every period,
+including the ones in numbers. Omit `separators` for the broader default set.
 
 The example uses a temporary directory. Choose a persistent path to keep the
 CSV. `write_csv` replaces the file at that path. The reference below assumes

@@ -20,6 +20,13 @@ class TestTextCsv(unittest.TestCase):
         self.assertEqual(subprocess.check_output([sys.executable, "-S", "-c", code],
                          cwd=Path(__file__).resolve().parents[2]).strip(), b"ok")
 
+    def test_introductory_delimiters_preserve_numbers(self):
+        text = ["龘同學，Hello。", "Meet me at 3 pm! Walk 3.5 km.", "7/8。A-B？"]
+        sentences = split_lines_by_punc(text, max_len=None, separators="，。！？")
+        write_csv(sentences, self.dest)
+        self.assertEqual(read_csv(self.dest), [["龘同學"], ["Hello"], ["Meet me at 3 pm"],
+                                               ["Walk 3.5 km."], ["7/8"], ["A-B"]])
+
     def test_file_sentences(self):
         src = self.root / "input.txt"
         src.write_text(" 龘同學，Hello。\n\nMeet me at 3 pm!\n", encoding="utf-8")
