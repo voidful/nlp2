@@ -1,0 +1,47 @@
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from nlp2 import (read_csv, read_csv_chunk, read_dir_files_into_lines, read_files_into_lines,
+                  split_lines_by_punc, write_csv)
+
+
+class TestTextCsv(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.dest = self.root / "語料.csv"
+
+    def test_no_model_dependencies(self):
+        code = "import sys, nlp2; assert 'torch' not in sys.modules; print('ok')"
+        self.assertEqual(subprocess.check_output([sys.executable, "-S", "-c", code],
+                         cwd=Path(__file__).resolve().parents[2]).strip(), b"ok")
+
+    def test_file_sentences(self):
+        src = self.root / "input.txt"
+        src.write_text(" 龘同學，Hello。\n\nMeet me at 3 pm!\n", encoding="utf-8")
+        (self.root / "subfolder").mkdir()
+        lines = read_files_into_lines(src)
+        self.assertEqual(read_dir_files_into_lines(self.root), lines)
+        result = split_lines_by_punc(lines)
+        self.assertEqual(result, ["龘同學", "Hello", "Meet me at 3 pm"])
+        self.assertEqual(split_lines_by_punc("\n".join(lines)), result)
+        self.assertEqual(split_lines_by_punc("長" * 60, max_len=None), ["長" * 60])
+        write_csv(iter(result), self.dest)
+        self.assertEqual(read_csv(self.dest), [[x] for x in result])
+
+    def test_round_trip_chunks(self):
+        rows = [["", "abc"], ["問", "答"], ['a,"b"|c'], ["\r\nx"], [""]]
+        write_csv(rows, self.dest, delimiter="|")
+        chunks = list(read_csv_chunk(self.dest, delimiter="|", chunksize=2))
+        self.assertEqual(chunks, [rows[:2], rows[2:4], rows[4:]])
+        self.assertEqual(read_csv(self.dest, delimiter="|"), rows)
+
+    def test_empty_and_invalid_chunks(self):
+        write_csv([], self.dest)
+        self.assertEqual(list(read_csv_chunk(self.dest)), [])
+        with self.assertRaises(ValueError):
+            list(read_csv_chunk(self.dest, chunksize=0))

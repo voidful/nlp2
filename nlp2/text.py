@@ -261,12 +261,15 @@ def clean_httplink(string):
 
 
 def split_lines_by_punc(lines, max_len=50):
+    """Split text or an iterable of lines. Use max_len=None to keep long sentences."""
+    if isinstance(lines, str):
+        lines = lines.splitlines()
     sentences = []
     for line in lines:
         line = full2half(line.strip())
         for sentence in filter(None, re.split(punctuations, line)):
             sentence = sentence.strip()
-            if len(sentence) > 0 and len(split_sentence_to_array(sentence)) < max_len:
+            if sentence and (max_len is None or len(split_sentence_to_array(sentence)) < max_len):
                 sentences.append(sentence)
     return sentences
 

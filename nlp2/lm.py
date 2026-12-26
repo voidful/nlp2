@@ -1,21 +1,16 @@
-try:
-    import numpy as np
-    import torch
-    from transformers import AutoTokenizer, AutoModelForCausalLM
-
-    torch.random.manual_seed(0)
-except:
-    print("Warning: transformers not installed. LLM will not work.")
-    pass
-
-
 class LMUtil:
     def __init__(self, model_name="gpt2",
                  tokenizer=None,
                  model=None,
                  device=None,
                  device_map="auto"):
-        if not tokenizer:
+        try:
+            import torch
+            if tokenizer is None or model is None:
+                from transformers import AutoTokenizer, AutoModelForCausalLM
+        except ImportError as exc:
+            raise ImportError("LMUtil needs torch, transformers and numpy") from exc
+        if tokenizer is None:
             self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         else:
             self.tokenizer = tokenizer
@@ -23,7 +18,7 @@ class LMUtil:
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         else:
             self.device = device
-        if not model:
+        if model is None:
             self.model = AutoModelForCausalLM.from_pretrained(model_name,
                                                               torch_dtype=torch.float16,
                                                               device_map=device_map)
@@ -37,6 +32,7 @@ class LMUtil:
 
     @staticmethod
     def softmax(x):
+        import numpy as np
         e_x = np.exp(x - np.max(x))
         return e_x / e_x.sum(axis=0)
 
@@ -84,6 +80,7 @@ class LMUtil:
         return predictions
 
     def score_choice(self, input_sent, labels, letter_choice=False, number_choice=False):
+        import torch
         score = []
         if letter_choice:
             labels = [f"{chr(65 + i)}" for i, option in enumerate(labels)]

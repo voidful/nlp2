@@ -35,6 +35,7 @@ def get_folders_from_dir(root, match=""):
 
 def get_filename_from_path(path):
     """Extracts basename of a given path. Should Work with any OS Path on any OS"""
+    path = os.fspath(path)
     basename = re.search(r'[^\\/]+(?=[\\/]?$)', path)
     if basename:
         return basename.group(0)
@@ -74,16 +75,20 @@ def get_files_from_dir(root, match="", creation_date_after='', creation_date_x_d
 
 
 def read_dir_files_yield_lines(dir_path):
-    for file in os.listdir(dir_path):
-        with open(os.path.join(dir_path, file), "r", encoding="utf8") as f:
+    for file in Path(dir_path).iterdir():
+        if not file.is_file():
+            continue
+        with file.open("r", encoding="utf8") as f:
             for line in f:
                 yield line.strip()
 
 
 def read_dir_files_into_lines(dir_path):
     ret = []
-    for file in os.listdir(dir_path):
-        with open(os.path.join(dir_path, file), "r", encoding="utf8") as f:
+    for file in Path(dir_path).iterdir():
+        if not file.is_file():
+            continue
+        with file.open("r", encoding="utf8") as f:
             ret += f.read().splitlines()
     return ret
 
@@ -165,43 +170,43 @@ def download_file(url, outdir, new_filename=None, show_progress=False):
     return write_path
 
 
-def read_csv(filepath, delimiter=','):
-    sniffer = csv.Sniffer()
-    with open(filepath, encoding='utf8') as f:
-        line = f.readline()
+def _csv_rows(filepath, delimiter):
+    with open(filepath, encoding='utf8', newline='') as f:
         if delimiter is None:
-            dialect = sniffer.sniff(line)
-            delimiter = dialect.delimiter
-        f.seek(0)
-        cf = csv.reader(f, delimiter=delimiter)
-        return list(cf)
+            first_line = f.readline()
+            if not first_line:
+                return
+            delimiter = csv.Sniffer().sniff(first_line).delimiter
+            f.seek(0)
+        yield from csv.reader(f, delimiter=delimiter)
+
+
+def read_csv(filepath, delimiter=','):
+    return list(_csv_rows(filepath, delimiter))
 
 
 def read_csv_chunk(filepath, delimiter=',', chunksize=70000):
-    sniffer = csv.Sniffer()
-    with open(filepath, encoding='utf8') as f:
-        line = f.readline()
-        if delimiter is None:
-            dialect = sniffer.sniff(line)
-            delimiter = dialect.delimiter
-        f.seek(0)
-        cf = csv.reader(f, delimiter=delimiter)
-        chunk = []
-        for i, line in enumerate(cf):
-            if (i % chunksize == 0 and i > 0):
-                yield chunk
-                del chunk[:]  # or: chunk = []
-            chunk.append(line)
+    """Yield independent, nonempty lists of at most chunksize rows."""
+    if type(chunksize) is not int or chunksize <= 0:
+        raise ValueError("chunksize must be a positive integer")
+    chunk = []
+    for row in _csv_rows(filepath, delimiter):
+        chunk.append(row)
+        if len(chunk) == chunksize:
+            yield chunk
+            chunk = []
+    if chunk:
         yield chunk
 
 
 def write_csv(csv_rows, loc, delimiter=None):
-    with open(loc, 'w', encoding='utf8') as outfile:
-        if delimiter is not None:
-            writer = csv.writer(outfile, delimiter=delimiter)
-        else:
-            writer = csv.writer(outfile)
-        writer.writerows(csv_rows)
+    """Write one field per string row, or one field per item in a sequence row."""
+    if isinstance(csv_rows, str):
+        csv_rows = [csv_rows]
+    with open(loc, 'w', encoding='utf8', newline='') as outfile:
+        writer = csv.writer(outfile, delimiter=',' if delimiter is None else delimiter)
+        for row in csv_rows:
+            writer.writerow([row] if isinstance(row, str) else row)
 
 
 def read_json(filepath):

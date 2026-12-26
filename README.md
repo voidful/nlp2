@@ -2,7 +2,7 @@
 
 Tools for NLP using Python
 
-This repertory used to handle file io and string cleaning/parsing
+Read UTF-8 files, clean text, split sentences and pool word vectors in Python.
 
 <p align="center">
     <a href="https://pypi.org/project/nlp2/">
@@ -33,11 +33,29 @@ Install:
 pip install nlp2
 ```
 
-Before using :
+### From text to a one-column CSV
 
+The examples below use this checkout (`python -m pip install .`). They only
+need Python's standard library. The optional `LMUtil` loads PyTorch and
+Transformers on demand. Importing `nlp2` leaves the PyTorch random seed alone.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from nlp2 import read_files_into_lines, split_lines_by_punc, write_csv, read_csv
+
+with TemporaryDirectory() as directory:
+    source = Path(directory) / "input.txt"
+    output = source.with_suffix(".csv")
+    source.write_text("龘同學，Hello。\nMeet me at 3 pm!", encoding="utf-8")
+    sentences = split_lines_by_punc(read_files_into_lines(source), max_len=None)
+    write_csv(sentences, output)
+    assert read_csv(output) == [["龘同學"], ["Hello"], ["Meet me at 3 pm"]]
 ```
-from nlp2 import *
-```
+
+The example uses a temporary directory. Choose a persistent path to keep the
+CSV. `write_csv` replaces the file at that path. The reference below assumes
+`from nlp2 import *` for unqualified function names.
 
 # Features
 
@@ -59,7 +77,7 @@ Returns
 - `path(String)(generator)` : path of folders under arguments path Examples
 
 ```
-for i in get_folders_from_dir('./corpus/')
+for i in get_folders_from_dir('./corpus/'):
     print(i)
 
 './corpus/kdd'
@@ -77,7 +95,7 @@ Returns
 - `path(String)(generator)` : path of files under arguments path Examples
 
 ```
-for i in get_files_from_dir('./data/')
+for i in get_files_from_dir('./data/'):
     print(i)
 
 './data/kdd.txt'
@@ -86,80 +104,39 @@ for i in get_files_from_dir('./data/')
 
 ### read_dir_files_yield_lines(path)
 
-Arguments
+Iterate over stripped lines of UTF-8 files directly inside a folder.
+Subdirectories are skipped. Directory order depends on the filesystem.
 
-- `path(String)` : getting all files line by lines under this path (string)
-
-Returns
-
-- `line(String)(generator)` : files line under arguments path  
-  Examples
-
-```
-for i in read_dir_files_into_lines('./data/')
-    print(i)
-
-'file1 sent1'
-'file1 sent2'
-...
-'file2 sent1'
-...
+```python
+for line in read_dir_files_yield_lines("./data/"):
+    print(line)
 ```
 
 ### read_dir_files_into_lines(path)
 
-Arguments
+Return a list of lines from files directly inside a folder. Preserve surrounding
+spaces and remove line endings.
 
-- `path(String)` : getting all files line by lines under this path (string)
-
-Returns
-
-- `line(String)(generator)` : files line under arguments path  
-  Examples
-
-```
-i = read_dir_files_into_lines('./data/')
-print(i)
-
-['file1 sent1','file1 sent2'...'file2 sent1'...]
+```python
+lines = read_dir_files_into_lines("./data/")
 ```
 
 ### read_files_yield_lines(path)
 
-Arguments
+Iterate over a single UTF-8 file, stripping each line.
 
-- `path(String)` : getting content in input file path (string)
-
-Returns
-
-- `path(String)(generator)` : file line under arguments path  
-  Examples
-
-```
-for i in read_dir_files_into_lines('./data/kdd.txt')
-    print(i)
-
-'sent1'
-'sent2'
-...
+```python
+for line in read_files_yield_lines("./data/kdd.txt"):
+    print(line)
 ```
 
 ### read_files_into_lines(path)
 
-Arguments
+Read a single UTF-8 file into a list. Blank lines become empty strings and
+surrounding spaces are preserved.
 
-- `path(String)` : getting content in input file path (string)
-
-Returns
-
-- `path(String)(generator)` : file line under arguments path  
-  Examples
-
-```
-i = read_dir_files_into_lines('./data/kdd.txt')
-print(i)
-
-['sent1','sent2'...]
+```python
+lines = read_files_into_lines("./data/kdd.txt")
 ```
 
 ### create_new_dir_always(dirPath)
@@ -243,31 +220,28 @@ print(i)
 ./data/img1
 ```
 
-### read_csv(filepath, generator=False)
+### read_csv(filepath, delimiter=',')
 
-Arguments
+Return a list of rows, each containing strings. Use `read_csv_chunk` for
+independent batches. A positive `chunksize` limits the row count per batch.
 
-- `filepath(String)` : csv file path
-
-- `list` : csv rows
-
-```
-i = read_csv('./data/kdd.csv')
-print(i)
-
-"["sent","hi"]"
+```python
+rows = read_csv("./data/kdd.csv")
+for batch in read_csv_chunk("./data/kdd.csv", chunksize=100):
+    print(len(batch))
 ```
 
-### write_csv(csv_rows, loc)
+### write_csv(csv_rows, loc, delimiter=None)
 
-Arguments
+Each string row now writes one field. To write one field per character as in
+older versions, pass `list(sentence)` for that row. For multiple columns supply
+a sequence of fields for each row.
 
-- `csv_rows(list)` : list of csv rows
-- `loc(String)` : write location/ file path Returns
-
-```
-i = write_csv(["sent","hi"],'./data/kdd.csv')
-
+```python
+write_csv(["sent", "hi"], "./data/kdd.csv")
+assert read_csv("./data/kdd.csv") == [["sent"], ["hi"]]
+write_csv([["sent", "hi"]], "./data/pair.csv")
+assert read_csv("./data/pair.csv") == [["sent", "hi"]]
 ```
 
 ### read_json(filepath)
@@ -317,7 +291,7 @@ Returns
 Examples
 
 ```
-y = remove_httplink("http://news.IN1802020028.htm 今天天氣http://news.we028.晴朗"))
+y = clean_httplink("http://news.IN1802020028.htm 今天天氣http://news.we028.晴朗")
 print(y)
 
 今天天氣 晴朗
@@ -357,7 +331,7 @@ Returns
 Examples
 
 ```
-y = clean_unused_tag("[quote]<br>\n無聊得過此帖？！:smile_42: [/quote]<br>\n<br>\n<br>\n認同。<br>\n<br>\n改洋名，只是一個字號。"))
+y = clean_unused_tag("[quote]<br>\n無聊得過此帖？！:smile_42: [/quote]<br>\n<br>\n<br>\n認同。<br>\n<br>\n改洋名，只是一個字號。")
 print(y)
 
 無聊得過此帖？！    
@@ -384,30 +358,22 @@ Returns
 Examples
 
 ```
-y = clean_all("[i]234282[/i] <div class=""><p>Phraseg - 一言：新詞發現工具包http://news.IN1802020028.htm今天天氣http://news.we028.晴朗</p></div>"))
+y = clean_all("[i]234282[/i] <div class=""><p>Phraseg - 一言：新詞發現工具包http://news.IN1802020028.htm今天天氣http://news.we028.晴朗</p></div>")
 print(y)
 
 Phraseg - 一言：新詞發現工具包 今天天氣 晴朗
 ```
 
-### split_lines_by_punc(lines)
+### split_lines_by_punc(lines, max_len=50)
 
-make lines in array form into sentences array  
-it split line base on any punctuation  
-Arguments
+Pass a string or an iterable of strings. The splitter converts full-width
+characters to half-width, strips whitespace and discards empty parts.
+By default a part must contain fewer than 50 tokens according to
+`split_sentence_to_array`. Set `max_len=None` to keep long sentences.
 
-- `lines(String Array)` : lines array
-
-Returns
-
-- `sentences(String Array)` : split all line base on punctuations  
-  Examples
-
-```
-y = split_lines_by_punc(["你好啊.hello，me"]))
-print(y)
-
-['你好啊', 'hello', 'me']
+```python
+y = split_lines_by_punc(["你好啊.hello，me"])
+assert y == ["你好啊", "hello", "me"]
 ```
 
 ### split_sentence_to_ngram(sentence)
@@ -637,119 +603,45 @@ half2full("，,")
 Vectorize implemented following paper ：  
 Baseline Needs More Love:On Simple Word-Embedding-Based Models and Associated Pooling Mechanisms
 
+Use a mapping from tokens to same-size vectors or a keyed embedding model.
+Unknown keys are skipped. An empty or entirely unknown document produces
+zeros. Check existing indexes and recompute stored vectors when upgrading.
+Earlier releases pooled across the wrong axis and truncated the result of
+`doc2vec_concat`. It now returns exactly twice the embedding size.
+
+```python
+import nlp2
+
+vectors = {"你": [2, 0, 5], "好": [0, -2, 3], "啊": [6, -4, 1]}
+assert nlp2.doc2vec_aver(vectors, 3, "你好") == [1, -1, 4]
+assert nlp2.doc2vec_max(vectors, 3, "你好") == [2, 0, 5]
+assert nlp2.doc2vec_concat(vectors, 3, "你好") == [1, -1, 4, 2, 0, 5]
+assert nlp2.doc2vec_hier(vectors, 3, "你好啊", windows=2) == [3, -1, 4]
+```
+
 ### doc2vec_aver(pretrained_emb, emb_size, context)
 
-average pooling    
-Arguments
-
-- `pretrained_emb(object)` : pre-trained word embedding that able to get vector in this
-  form : ``pretrained_emb['word']``
-- `emb_size(int)` : size of pre-trained word embedding
-- `context(list)` : input doc in list - each item of list must able to gain vector in pretrained_emb
-  like : ``pretrained_emb[context[0]]``
-
-Returns
-
-- `document vector(list)` : vectorized context
-
-Examples
-
-```python 
-from gensim.models import Word2Vec
-pretrain_wordvec = gensim.models.KeyedVectors.load_word2vec_format('wiki.vec', encoding='utf-8')
-size = pretrain_wordvec.vector_size
-context = "測試文本哈哈哈"
-nlp2.doc2vec_aver(pretrain_wordvec, size, jieba.lcut(context))
-```
+Mean over known tokens in each dimension.
 
 ### doc2vec_max(pretrained_emb, emb_size, context)
 
-max pooling in each dim   
-Arguments
-
-- `pretrained_emb(object)` : pre-trained word embedding that able to get vector in this
-  form : ``pretrained_emb['word']``
-- `emb_size(int)` : size of pre-trained word embedding
-- `context(list)` : input doc in list - each item of list must able to gain vector in pretrained_emb
-  like : ``pretrained_emb[context[0]]``
-
-Returns
-
-- `document vector(list)` : vectorized context Examples
-
-```python 
-from gensim.models import Word2Vec
-pretrain_wordvec = gensim.models.KeyedVectors.load_word2vec_format('wiki.vec', encoding='utf-8')
-size = pretrain_wordvec.vector_size
-context = "測試文本哈哈哈"
-nlp2.doc2vec_max(pretrain_wordvec, size, jieba.lcut(context))
-```
+Maximum over known tokens in each dimension.
 
 ### doc2vec_concat(pretrained_emb, emb_size, context)
 
-concat average pooling and max pooling result  
-Arguments
-
-- `pretrained_emb(object)` : pre-trained word embedding that able to get vector in this
-  form : ``pretrained_emb['word']``
-- `emb_size(int)` : size of pre-trained word embedding
-- `context(list)` : input doc in list - each item of list must able to gain vector in pretrained_emb
-  like : ``pretrained_emb[context[0]]``
-
-Returns
-
-- `document vector(list)` : vectorized context Examples
-
-```python 
-from gensim.models import Word2Vec
-pretrain_wordvec = gensim.models.KeyedVectors.load_word2vec_format('wiki.vec', encoding='utf-8')
-size = pretrain_wordvec.vector_size
-context = "測試文本哈哈哈"
-nlp2.doc2vec_concat(pretrain_wordvec, size, jieba.lcut(context))
-```
+Mean vector followed by the maximum vector.
 
 ### doc2vec_hier(pretrained_emb, emb_size, context, windows)
 
-average pooling in sliding windows then max pooling   
-Arguments
+Average tokens within each sliding window and take the maximum across
+window vectors. Windows with no known token are ignored.
 
-- `pretrained_emb(object)` : pre-trained word embedding that able to get vector in this
-  form : ``pretrained_emb['word']``
-- `emb_size(int)` : size of pre-trained word embedding
-- `context(list)` : input doc in list - each item of list must able to gain vector in pretrained_emb
-  like : ``pretrained_emb[context[0]]``
-- `windows(int)` : size of sliding windows in array
+### cosine_similarity(vector1, vector2)
 
-Returns
+Supply vectors of equal length. A zero norm yields zero similarity.
 
-- `document vector(list)` : vectorized context Examples
-
-```python 
-from gensim.models import Word2Vec
-pretrain_wordvec = gensim.models.KeyedVectors.load_word2vec_format('wiki.vec', encoding='utf-8')
-size = pretrain_wordvec.vector_size
-context = "測試文本哈哈哈"
-nlp2.doc2vec_hier(pretrain_wordvec, size, jieba.lcut(context))
-```
-
-### cosine_similarity(vector 1, vector 2)
-
-cal cosine similarity between two vector Arguments
-
-- `vector(list)` : vector
-
-Returns
-
-- `cos similarity(float)` : similarity of two vector Examples
-
-```
-from gensim.models import Word2Vec
-pretrain_wordvec = gensim.models.KeyedVectors.load_word2vec_format('wiki.vec', encoding='utf-8')
-size = pretrain_wordvec.vector_size
-
-input1 = nlp2.doc2vec_concat(pretrain_wordvec, size, "DC")
-input2 = nlp2.doc2vec_concat(pretrain_wordvec, size, "漫威")
-nlp2.cosine_similarity(input1,input2)
+```python
+assert cosine_similarity([1, 0], [0, 1]) == 0
 ```
 
 <h2 id="random">Random Utility</h2>
