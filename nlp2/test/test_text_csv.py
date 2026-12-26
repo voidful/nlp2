@@ -45,3 +45,22 @@ class TestTextCsv(unittest.TestCase):
         self.assertEqual(list(read_csv_chunk(self.dest)), [])
         with self.assertRaises(ValueError):
             list(read_csv_chunk(self.dest, chunksize=0))
+
+    def test_literal_separators(self):
+        text = "李老師。U.S.A.！金額3.14元？A/B-123"
+        self.assertEqual(split_lines_by_punc(text, separators="。！？"),
+                         ["李老師", "U.S.A.", "金額3.14元", "A/B-123"])
+        self.assertEqual(split_lines_by_punc(["abc]-|x", "3.14"], separators="]-|"),
+                         ["abc", "x", "3.14"])
+        self.assertEqual(split_lines_by_punc("3.14\nU.S.A.", separators=""), ["3.14", "U.S.A."])
+        self.assertEqual(split_lines_by_punc("3.14"), ["3", "14"])
+        with self.assertRaises(TypeError):
+            split_lines_by_punc(text, separators=123)
+
+    def test_json_round_trip(self):
+        from nlp2 import read_json, write_json
+
+        record = {"sent": '他說 "hi"', "id": "007"}
+        path = self.root / "sample.json"
+        self.assertEqual(write_json(record, path), path)
+        self.assertEqual(read_json(path), record)

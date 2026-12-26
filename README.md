@@ -244,35 +244,22 @@ write_csv([["sent", "hi"]], "./data/pair.csv")
 assert read_csv("./data/pair.csv") == [["sent", "hi"]]
 ```
 
-### read_json(filepath)
+### read_json(filepath) and write_json(json_str, loc)
 
-Arguments
+`read_json` returns a decoded Python value. Pass a Python object to
+`write_json` and it returns the destination path. A pre-serialized string
+is stored as a JSON string, so pass a dictionary to write an object.
 
-- `filepath(String)` : json file path
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from nlp2 import read_json, write_json
 
-Returns
-
-- `json` : json object
-
-```
-i = read_json('./data/kdd.json')
-print(i)
-
-"{"sent":"hi"}"
-```
-
-### write_json(json_str, loc)
-
-Arguments
-
-- `json_str(String)` : json context in string
-- `loc(String)` : write location/ file path Returns
-
-```
-i = write_json("{"sent":"hi"}",'./data/kdd.json')
-print(i)
-
-"'./data/kdd.json'"
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "sample.json"
+    record = {"sent": '他說 "hi"', "id": "007"}
+    assert write_json(record, path) == path
+    assert read_json(path) == record
 ```
 
 <h2 id="text">Text cleaning/parsing</h2>
@@ -364,7 +351,7 @@ print(y)
 Phraseg - 一言：新詞發現工具包 今天天氣 晴朗
 ```
 
-### split_lines_by_punc(lines, max_len=50)
+### split_lines_by_punc(lines, max_len=50, *, separators=None)
 
 Pass a string or an iterable of strings. The splitter converts full-width
 characters to half-width, strips whitespace and discards empty parts.
@@ -374,6 +361,21 @@ By default a part must contain fewer than 50 tokens according to
 ```python
 y = split_lines_by_punc(["你好啊.hello，me"])
 assert y == ["你好啊", "hello", "me"]
+```
+
+The default also splits on periods, slashes and hyphens. To keep decimals,
+abbreviations or product codes together, pass only the characters that end
+a sentence in your data. These characters are literal, with the same
+half-width normalization as the input. Use `separators=""` to split only
+at line breaks in a text string.
+
+```python
+from nlp2 import split_lines_by_punc
+
+text = "李老師。U.S.A.！金額3.14元？A/B-123"
+assert split_lines_by_punc(text, separators="。！？") == [
+    "李老師", "U.S.A.", "金額3.14元", "A/B-123"
+]
 ```
 
 ### split_sentence_to_ngram(sentence)
