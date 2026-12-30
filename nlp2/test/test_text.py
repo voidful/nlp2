@@ -83,6 +83,9 @@ class TestText(unittest.TestCase):
 
     def test_half2full(self):
         self.assertEqual(half2full("，,"), "，，")
+        self.assertEqual(half2full("A Bŀ"), "Ａ　Ｂŀ")
+        printable = ''.join(chr(cp) for cp in range(0x20, 0x7F))
+        self.assertEqual(full2half(half2full(printable + "ŀ")), printable + "ŀ")
 
     def test_sliding_windows(self):
         a = [i for i in range(125)]

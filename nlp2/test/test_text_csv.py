@@ -53,6 +53,46 @@ class TestTextCsv(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(read_csv_chunk(self.dest, chunksize=0))
 
+    def test_bom_before_a_quoted_field(self):
+        self.dest.write_bytes('\ufeff"龘,同學",001\r\n他,\ufeff她\r\n'.encode('utf-8'))
+        rows = [['龘,同學', '001'], ['他', '\ufeff她']]
+        self.assertEqual(read_csv(self.dest), rows)
+        self.assertEqual(list(read_csv_chunk(self.dest, chunksize=1)), [[r] for r in rows])
+
+    def test_raw_leading_character_and_export_signature(self):
+        rows = [['\ufeff保留', '測試']]
+        write_csv(rows, self.dest)
+        self.assertEqual(read_csv(self.dest, encoding='utf-8'), rows)
+        self.assertEqual(list(read_csv_chunk(self.dest, encoding='utf-8')), [rows])
+        write_csv(rows, self.dest, encoding='utf-8-sig')
+        self.assertEqual(self.dest.read_bytes(), '\ufeff\ufeff保留,測試\r\n'.encode('utf-8'))
+        self.assertEqual(read_csv(self.dest), rows)
+
+    def test_infer_delimiter_from_logical_records(self):
+        for sep in ',;\t|':
+            with self.subTest(sep=sep):
+                rows = [['前段\r\n後段' + sep + '2', 'NA'], ['00007', ''], ['"引號"', '  空白  ']]
+                write_csv(rows, self.dest, delimiter=sep, encoding='utf-8-sig')
+                self.assertEqual(read_csv(self.dest, None), rows)
+                self.assertEqual(list(read_csv_chunk(self.dest, None, 2)), [rows[:2], rows[2:]])
+
+    def test_infer_single_column_and_empty_input(self):
+        for rows in [[], [['Two words']], [['只有一句話']], [['"中文"']], [['欄位;換行\n下一段']]]:
+            with self.subTest(rows=rows):
+                write_csv(rows, self.dest, encoding='utf-8-sig')
+                self.assertEqual(read_csv(self.dest, None), rows)
+
+    def test_infer_uses_multiple_records_and_preserves_long_fields(self):
+        # A complete second record distinguishes separators in the header.
+        rows = [['last,first', '說明'], ['plain', 'hello'], ['title', '含\n換行' * 5000]]
+        write_csv(rows, self.dest, delimiter=';')
+        self.assertEqual(read_csv(self.dest, None), rows)
+
+    def test_explicit_uncommon_delimiter(self):
+        rows = [['a', 'b,c'], ['d', 'e']]
+        write_csv(rows, self.dest, delimiter='^')
+        self.assertEqual(read_csv(self.dest, '^'), rows)
+
     def test_literal_separators(self):
         text = "李老師。U.S.A.！金額3.14元？A/B-123"
         self.assertEqual(split_lines_by_punc(text, separators="。！？"),

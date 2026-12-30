@@ -392,7 +392,7 @@ def half2full(s):
     n = []
     for char in s:
         num = ord(char)
-        if num == 320:
+        if num == 0x20:
             num = 0x3000
         elif 0x21 <= num <= 0x7E:
             num += 0xfee0

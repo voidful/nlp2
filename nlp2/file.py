@@ -6,6 +6,7 @@ import re
 import sys
 import urllib.request
 from datetime import datetime
+from io import StringIO as _StringIO
 from pathlib import Path
 
 
@@ -170,27 +171,54 @@ def download_file(url, outdir, new_filename=None, show_progress=False):
     return write_path
 
 
-def _csv_rows(filepath, delimiter):
-    with open(filepath, encoding='utf8', newline='') as f:
+def _guess_csv_delimiter(sample):
+    # Compare logical records so quoted delimiters and newlines are data.
+    # Restrict candidates to avoid treating words or spaces as separators.
+    best, delimiter = (0, 0), ','
+    for candidate in ',\t;|':
+        if candidate not in sample:
+            continue
+        rows = csv.reader(_StringIO(sample, newline=''), delimiter=candidate, strict=True)
+        widths = []
+        try:
+            for row in rows:
+                if row:
+                    widths.append(len(row))
+                if len(widths) == 20:
+                    break
+        except csv.Error:
+            # The sample may end inside a quoted record. Keep complete rows.
+            pass
+        if widths and widths[0] > 1:
+            score = (widths.count(widths[0]) / len(widths), len(widths))
+            if score > best:
+                best, delimiter = score, candidate
+    return delimiter
+
+
+def _csv_rows(filepath, delimiter, encoding):
+    with open(filepath, encoding=encoding, newline='') as f:
         if delimiter is None:
-            first_line = f.readline()
-            if not first_line:
-                return
-            delimiter = csv.Sniffer().sniff(first_line).delimiter
+            delimiter = _guess_csv_delimiter(f.read(8192))
             f.seek(0)
         yield from csv.reader(f, delimiter=delimiter)
 
 
-def read_csv(filepath, delimiter=','):
-    return list(_csv_rows(filepath, delimiter))
+def read_csv(filepath, delimiter=',', *, encoding='utf-8-sig'):
+    """Read string rows. Use delimiter=None to infer comma, tab, semicolon or pipe.
+
+    The default encoding consumes an optional leading UTF-8 BOM. Pass
+    encoding='utf-8' to keep an initial U+FEFF as data.
+    """
+    return list(_csv_rows(filepath, delimiter, encoding))
 
 
-def read_csv_chunk(filepath, delimiter=',', chunksize=70000):
-    """Yield independent, nonempty lists of at most chunksize rows."""
+def read_csv_chunk(filepath, delimiter=',', chunksize=70000, *, encoding='utf-8-sig'):
+    """Read as in read_csv, yielding nonempty lists of at most chunksize rows."""
     if type(chunksize) is not int or chunksize <= 0:
         raise ValueError("chunksize must be a positive integer")
     chunk = []
-    for row in _csv_rows(filepath, delimiter):
+    for row in _csv_rows(filepath, delimiter, encoding):
         chunk.append(row)
         if len(chunk) == chunksize:
             yield chunk
@@ -199,11 +227,11 @@ def read_csv_chunk(filepath, delimiter=',', chunksize=70000):
         yield chunk
 
 
-def write_csv(csv_rows, loc, delimiter=None):
+def write_csv(csv_rows, loc, delimiter=None, *, encoding='utf-8'):
     """Write one field per string row, or one field per item in a sequence row."""
     if isinstance(csv_rows, str):
         csv_rows = [csv_rows]
-    with open(loc, 'w', encoding='utf8', newline='') as outfile:
+    with open(loc, 'w', encoding=encoding, newline='') as outfile:
         writer = csv.writer(outfile, delimiter=',' if delimiter is None else delimiter)
         for row in csv_rows:
             writer.writerow([row] if isinstance(row, str) else row)

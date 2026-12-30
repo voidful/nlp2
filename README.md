@@ -224,10 +224,12 @@ print(i)
 ./data/img1
 ```
 
-### read_csv(filepath, delimiter=',')
+### read_csv(filepath, delimiter=',', *, encoding='utf-8-sig')
 
 Return a list of rows, each containing strings. Use `read_csv_chunk` for
 independent batches. A positive `chunksize` limits the row count per batch.
+Both readers accept UTF-8 files with or without a byte order mark (BOM).
+To keep a leading U+FEFF as part of the first field, set `encoding="utf-8"`.
 
 ```python
 rows = read_csv("./data/kdd.csv")
@@ -235,7 +237,15 @@ for batch in read_csv_chunk("./data/kdd.csv", chunksize=100):
     print(len(batch))
 ```
 
-### write_csv(csv_rows, loc, delimiter=None)
+Use the known delimiter when possible. For an unfamiliar file, pass
+`delimiter=None` to try comma, tab, semicolon and pipe, in that order for ties.
+The reader compares field counts across up to 20 records in the first 8,192
+characters. It falls back to comma if it finds no multi-column candidate.
+This is a guess. A single sentence containing an unquoted semicolon can look
+like two fields. If you relied on implicit detection of another separator,
+pass it explicitly, for example `delimiter="^"`.
+
+### write_csv(csv_rows, loc, delimiter=None, *, encoding='utf-8')
 
 Each string row now writes one field. To write one field per character as in
 older versions, pass `list(sentence)` for that row. For multiple columns supply
@@ -246,6 +256,24 @@ write_csv(["sent", "hi"], "./data/kdd.csv")
 assert read_csv("./data/kdd.csv") == [["sent"], ["hi"]]
 write_csv([["sent", "hi"]], "./data/pair.csv")
 assert read_csv("./data/pair.csv") == [["sent", "hi"]]
+```
+
+To exchange tabular data with software that expects a UTF-8 BOM, use
+`encoding="utf-8-sig"` when writing. Here a quoted first field spans two lines.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from nlp2 import read_csv, read_csv_chunk, write_csv
+
+with TemporaryDirectory() as directory:
+    source = Path(directory) / "語料.tsv"
+    output = source.with_suffix(".csv")
+    rows = [["初稿\n修訂版", "007"], ["含\t定位字元", "NA"]]
+    write_csv(rows, source, delimiter="\t", encoding="utf-8-sig")
+    batches = read_csv_chunk(source, delimiter=None, chunksize=1)
+    write_csv((row for batch in batches for row in batch), output)
+    assert read_csv(output) == rows
 ```
 
 ### read_json(filepath) and write_json(json_str, loc)
@@ -589,6 +617,9 @@ full2half("，,")
 ```
 
 ### half2full(text)
+
+Convert printable ASCII characters to full width, including spaces (U+3000).
+Other characters, including ŀ (U+0140), are preserved.
 
 Arguments
 
